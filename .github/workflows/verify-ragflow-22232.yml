@@ -1,0 +1,55 @@
+name: Verify RAGFlow v1.0.0 Helm install
+
+on:
+  push:
+    branches:
+      - verify/ragflow-22232
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Validate the chart and start kind
+        run: |
+          helm lint ./helm --strict -f helm/values-v1.0.0.yaml
+          kind create cluster --name ragflow-22232 --wait 2m
+          kubectl get nodes,storageclass
+
+      - name: Deploy v1.0.0 and run the Helm smoke test
+        run: |
+          kubectl create namespace ragflow
+          secret_args=()
+          for key in MYSQL_ROOT_PASSWORD MYSQL_PASSWORD MINIO_PASSWORD ELASTIC_PASSWORD \
+            REDIS_PASSWORD CLICKHOUSE_PASSWORD DEFAULT_SUPERUSER_PASSWORD; do
+            secret="$(openssl rand -hex 24)"
+            echo "::add-mask::$secret"
+            secret_args+=("--from-literal=$key=$secret")
+          done
+          connector_key="$(openssl rand -base64 32)"
+          echo "::add-mask::$connector_key"
+          kubectl -n ragflow create secret generic ragflow-credentials \
+            "${secret_args[@]}" --from-literal=RAGFLOW_CONNECTOR_KEY="$connector_key"
+          helm upgrade --install ragflow ./helm -n ragflow \
+            -f helm/values-v1.0.0.yaml --wait --timeout 15m
+          helm test ragflow -n ragflow --logs --timeout 5m
+
+      - name: Report workload and volume status
+        if: always()
+        run: |
+          kubectl -n ragflow get deployment,statefulset,pods,pvc -o wide || true
+          kubectl -n ragflow get events --sort-by=.lastTimestamp || true
+
+      - name: Collect logs on failure
+        if: failure()
+        run: |
+          kubectl -n ragflow logs -l app.kubernetes.io/instance=ragflow \
+            --all-containers=true --prefix --tail=80 --max-log-requests=12 \
+            --request-timeout=15s || true
