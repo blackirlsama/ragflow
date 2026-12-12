@@ -37,19 +37,19 @@ jobs:
           echo "::add-mask::$connector_key"
           kubectl -n ragflow create secret generic ragflow-credentials \
             "${secret_args[@]}" --from-literal=RAGFLOW_CONNECTOR_KEY="$connector_key"
-          helm upgrade --install 123.team ./helm -n ragflow \
+          helm upgrade --install aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ./helm -n ragflow \
             -f helm/values-v1.0.0.yaml --wait --timeout 15m
-          helm test 123.team -n ragflow --logs --timeout 5m
+          helm test aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -n ragflow --logs --timeout 5m
 
       - name: Report workload and volume status
         if: always()
         run: |
-          kubectl -n ragflow get deployment,statefulset,pods,pvc -o wide || true
+          kubectl -n ragflow get deployment,statefulset,pods,pvc -L controller-revision-hash || true
           kubectl -n ragflow get events --sort-by=.lastTimestamp || true
 
       - name: Collect logs on failure
         if: failure()
         run: |
-          kubectl -n ragflow logs -l app.kubernetes.io/instance=123.team \
+          kubectl -n ragflow logs -l app.kubernetes.io/instance=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
             --all-containers=true --prefix --tail=80 --max-log-requests=12 \
             --request-timeout=15s || true
