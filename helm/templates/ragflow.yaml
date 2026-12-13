@@ -37,17 +37,40 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
+      {{- include "ragflow.restrictedPod" . | nindent 6 }}
+      {{- if .Values.restricted.enabled }}
+      volumes:
+        - name: runtime
+          emptyDir: {}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       initContainers:
         - name: wait-for-dependencies
+          {{- include "ragflow.restrictedContainer" . | nindent 10 }}
+          resources: {{ .Values.initResources | toJson }}
+          {{- if .Values.restricted.enabled }}
+          volumeMounts:
+            - name: runtime
+              mountPath: /runtime
+          {{- end }}
           image: {{ include "ragflow.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/bin/bash", "-ec"]
           args:
             - |
+              {{- if .Values.restricted.enabled }}
+              mkdir -p /runtime/{conf,nginx,logs,tmp}
+              cp -R /ragflow/conf/. /runtime/conf/
+              cp -R /etc/nginx/. /runtime/nginx/
+              sed -i -e '/^user /d' -e 's|/var/run/nginx.pid|/tmp/nginx.pid|' \
+                -e 's|/var/log/nginx/error.log|stderr|' -e 's|/var/log/nginx/access.log|/dev/stdout|' \
+                -e '/^http {/a\    client_body_temp_path /tmp/body; proxy_temp_path /tmp/proxy; fastcgi_temp_path /tmp/fastcgi; uwsgi_temp_path /tmp/uwsgi; scgi_temp_path /tmp/scgi;' \
+                /runtime/nginx/nginx.conf
+              sed -i 's/listen 80;/listen 8080;/' /runtime/nginx/conf.d/ragflow.conf
+              {{- end }}
               while [ "$#" -gt 0 ]; do
                 echo "Waiting for $1:$2"
                 until timeout 3 bash -c 'true >"/dev/tcp/$1/$2"' _ "$1" "$2" 2>/dev/null; do
@@ -62,6 +85,14 @@ spec:
             {{- end }}
       containers:
         - name: ragflow
+          {{- include "ragflow.restrictedContainer" . | nindent 10 }}
+          {{- if .Values.restricted.enabled }}
+          volumeMounts:
+            - {name: runtime, mountPath: /ragflow/conf, subPath: conf}
+            - {name: runtime, mountPath: /etc/nginx, subPath: nginx}
+            - {name: runtime, mountPath: /ragflow/logs, subPath: logs}
+            - {name: runtime, mountPath: /tmp, subPath: tmp}
+          {{- end }}
           image: {{ include "ragflow.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           {{- with .Values.args }}
@@ -70,10 +101,14 @@ spec:
           {{- end }}
           ports:
             - name: http
-              containerPort: 80
+              containerPort: {{ ternary 8080 80 .Values.restricted.enabled }}
             - name: api
               containerPort: 9380
           env:
+            {{- if .Values.restricted.enabled }}
+            - name: HOME
+              value: /tmp
+            {{- end }}
             {{- range $component, $dependency := $dependencies }}
             - name: {{ $dependency.env }}
               value: {{ include "ragflow.host" (dict "root" $ "component" $component) | quote }}

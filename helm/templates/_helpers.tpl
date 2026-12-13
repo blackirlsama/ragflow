@@ -1,3 +1,24 @@
+{{- define "ragflow.restrictedPod" -}}
+{{- if .Values.restricted.enabled }}
+securityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+  {{- with .Values.restricted.podSecurityContext }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+{{- end }}
+{{- end -}}
+
+{{- define "ragflow.restrictedContainer" -}}
+{{- if .Values.restricted.enabled }}
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+{{- end }}
+{{- end -}}
+
 {{- define "ragflow.name" -}}
 {{- if not (regexMatch "^[a-z][a-z0-9-]*$" .Release.Name) -}}
 {{- /* Helm allows dots and leading digits. Hash the original to distinguish normalized names. */ -}}
