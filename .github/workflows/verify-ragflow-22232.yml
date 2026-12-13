@@ -26,6 +26,7 @@ jobs:
       - name: Deploy v1.0.0 and run the Helm smoke test
         run: |
           kubectl create namespace ragflow
+          kubectl label namespace ragflow pod-security.kubernetes.io/enforce=restricted
           secret_args=()
           for key in MYSQL_ROOT_PASSWORD MYSQL_PASSWORD MINIO_PASSWORD ELASTIC_PASSWORD \
             REDIS_PASSWORD CLICKHOUSE_PASSWORD DEFAULT_SUPERUSER_PASSWORD; do
@@ -37,9 +38,9 @@ jobs:
           echo "::add-mask::$connector_key"
           kubectl -n ragflow create secret generic ragflow-credentials \
             "${secret_args[@]}" --from-literal=RAGFLOW_CONNECTOR_KEY="$connector_key"
-          helm upgrade --install aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ./helm -n ragflow \
-            -f helm/values-v1.0.0.yaml --wait --timeout 15m
-          helm test aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -n ragflow --logs --timeout 5m
+          helm upgrade --install ragflow ./helm -n ragflow \
+            -f helm/values-v1.0.0.yaml --set restricted.enabled=true,restricted.podSecurityContext.runAsUser=1000670001,restricted.podSecurityContext.fsGroup=1000670000 --wait --timeout 3m
+          helm test ragflow -n ragflow --logs --timeout 5m
 
       - name: Report workload and volume status
         if: always()
@@ -50,6 +51,6 @@ jobs:
       - name: Collect logs on failure
         if: failure()
         run: |
-          kubectl -n ragflow logs -l app.kubernetes.io/instance=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+          kubectl -n ragflow logs -l app.kubernetes.io/instance=ragflow \
             --all-containers=true --prefix --tail=80 --max-log-requests=12 \
             --request-timeout=15s || true
