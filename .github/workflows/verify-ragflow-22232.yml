@@ -10,6 +10,12 @@ permissions:
 
 jobs:
   install:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [v1.0.0, v1.1.0]
+    env:
+      RELEASE_VERSION: ${{ matrix.version }}
     runs-on: ubuntu-24.04
     timeout-minutes: 28
     steps:
@@ -25,8 +31,7 @@ jobs:
 
       - name: Build restricted image from release
         run: |
-          sed -n '/^FROM production AS restricted/,/^FROM production AS default/p' Dockerfile | sed '1s|FROM production|FROM infiniflow/ragflow:v1.0.0|;$d' > Dockerfile.test
-          docker build -f Dockerfile.test -t local/ragflow:restricted .
+          docker build -f Dockerfile.restricted --build-arg BASE_IMAGE="infiniflow/ragflow:$RELEASE_VERSION" -t local/ragflow:restricted .
           kind load docker-image local/ragflow:restricted --name ragflow-22232
 
       - name: Deploy v1.0.0 and run the Helm smoke test
@@ -44,8 +49,15 @@ jobs:
           echo "::add-mask::$connector_key"
           kubectl -n ragflow create secret generic ragflow-credentials \
             "${secret_args[@]}" --from-literal=RAGFLOW_CONNECTOR_KEY="$connector_key"
+          options=()
+          if [[ "$RELEASE_VERSION" == v1.0.0 ]]; then
+            options=(-f helm/values-v1.0.0.yaml)
+          fi
           helm upgrade --install ragflow ./helm -n ragflow \
-            -f helm/values-v1.0.0.yaml --set image.repository=local/ragflow,image.tag=restricted,restricted.enabled=true,restricted.podSecurityContext.runAsUser=1000670001,restricted.podSecurityContext.fsGroup=1000670000 --wait --timeout 3m
+            "${options[@]}" --set image.repository=local/ragflow,image.tag=restricted,restricted.enabled=true,restricted.runAsUser=1000670001,restricted.fsGroup=1000670000 --wait --timeout 3m
+          helm test ragflow -n ragflow --logs --timeout 5m
+          kubectl -n ragflow rollout restart deployment/ragflow
+          kubectl -n ragflow rollout status deployment/ragflow --timeout=120s
           helm test ragflow -n ragflow --logs --timeout 5m
 
       - name: Report workload and volume status
