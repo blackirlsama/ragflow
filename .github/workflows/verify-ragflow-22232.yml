@@ -23,6 +23,12 @@ jobs:
           kind create cluster --name ragflow-22232 --wait 2m
           kubectl get nodes,storageclass
 
+      - name: Build restricted image from release
+        run: |
+          sed -n '/^FROM production AS restricted/,/^FROM production AS default/p' Dockerfile | sed '1s|FROM production|FROM infiniflow/ragflow:v1.0.0|;$d' > Dockerfile.test
+          docker build -f Dockerfile.test -t local/ragflow:restricted .
+          kind load docker-image local/ragflow:restricted --name ragflow-22232
+
       - name: Deploy v1.0.0 and run the Helm smoke test
         run: |
           kubectl create namespace ragflow
@@ -39,7 +45,7 @@ jobs:
           kubectl -n ragflow create secret generic ragflow-credentials \
             "${secret_args[@]}" --from-literal=RAGFLOW_CONNECTOR_KEY="$connector_key"
           helm upgrade --install ragflow ./helm -n ragflow \
-            -f helm/values-v1.0.0.yaml --set restricted.enabled=true,restricted.podSecurityContext.runAsUser=1000670001,restricted.podSecurityContext.fsGroup=1000670000 --wait --timeout 3m
+            -f helm/values-v1.0.0.yaml --set image.repository=local/ragflow,image.tag=restricted,restricted.enabled=true,restricted.podSecurityContext.runAsUser=1000670001,restricted.podSecurityContext.fsGroup=1000670000 --wait --timeout 3m
           helm test ragflow -n ragflow --logs --timeout 5m
 
       - name: Report workload and volume status
