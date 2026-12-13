@@ -47,8 +47,14 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if has $component (list "mysql" "elasticsearch" "clickhouse") }}
         - name: runtime
           emptyDir: {}
+        {{- end }}
+        {{- if eq $component "clickhouse" }}
+        - name: users
+          emptyDir: {}
+        {{- end }}
       {{- if eq $component "elasticsearch" }}
       initContainers:
         - name: prepare-config
@@ -89,6 +95,8 @@ spec:
             - name: runtime
               mountPath: /usr/share/elasticsearch/config
             {{- else if eq $component "clickhouse" }}
+            - name: users
+              mountPath: /etc/clickhouse-server/users.d
             - name: runtime
               mountPath: /var/log/clickhouse-server
             {{- end }}

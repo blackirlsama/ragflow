@@ -1,0 +1,9 @@
+# Optional non-root image for platforms that assign an arbitrary UID.
+ARG BASE_IMAGE=infiniflow/ragflow:v1.1.0
+FROM ${BASE_IMAGE}
+RUN --mount=type=bind,source=docker/configure-restricted-nginx.sh,target=/configure-nginx.sh \
+    mkdir -p /ragflow/logs && chmod g+rwx /ragflow/logs /ragflow/conf && \
+    chmod -R a+rX /ragflow/deps /ragflow/internal/rag/res /usr/share/infinity/resource && \
+    cd /etc/nginx && sh /configure-nginx.sh
+ENV HOME=/tmp
+USER 10001

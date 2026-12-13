@@ -8,7 +8,8 @@ imagePullSecrets: []
 restricted:
   enabled: false
   # OpenShift assigns the UID and volume group at admission.
-  podSecurityContext: {}
+  runAsUser: null
+  fsGroup: null
 initResources: {}
 testResources: {}
 resources: {}

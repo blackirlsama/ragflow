@@ -62,13 +62,8 @@ spec:
           args:
             - |
               {{- if .Values.restricted.enabled }}
-              mkdir -p /runtime/{conf,nginx,logs,tmp}
+              mkdir -p /runtime/{conf,logs,tmp}
               cp -R /ragflow/conf/. /runtime/conf/
-              cp -R /etc/nginx/. /runtime/nginx/
-              (
-                cd /runtime/nginx
-                {{- .Files.Get "files/configure-nginx.sh" | trim | nindent 16 }}
-              )
               {{- end }}
               while [ "$#" -gt 0 ]; do
                 echo "Waiting for $1:$2"
@@ -88,7 +83,6 @@ spec:
           {{- if .Values.restricted.enabled }}
           volumeMounts:
             - {name: runtime, mountPath: /ragflow/conf, subPath: conf}
-            - {name: runtime, mountPath: /etc/nginx, subPath: nginx}
             - {name: runtime, mountPath: /ragflow/logs, subPath: logs}
             - {name: runtime, mountPath: /tmp, subPath: tmp}
           {{- end }}
