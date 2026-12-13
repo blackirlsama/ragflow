@@ -4,8 +4,11 @@ securityContext:
   runAsNonRoot: true
   seccompProfile:
     type: RuntimeDefault
-  {{- with .Values.restricted.podSecurityContext }}
-  {{- toYaml . | nindent 2 }}
+  {{- with .Values.restricted.runAsUser }}
+  runAsUser: {{ . }}
+  {{- end }}
+  {{- with .Values.restricted.fsGroup }}
+  fsGroup: {{ . }}
   {{- end }}
 {{- end }}
 {{- end -}}

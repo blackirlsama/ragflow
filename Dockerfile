@@ -306,14 +306,3 @@ COPY --from=web-builder /ragflow/VERSION /ragflow/VERSION
 ENV HF_ENDPOINT=https://hf-mirror.com
 
 ENTRYPOINT ["./entrypoint.sh"]
-
-# Optional non-root image for platforms that assign an arbitrary UID.
-FROM production AS restricted
-RUN --mount=type=bind,source=helm/files/configure-nginx.sh,target=/configure-nginx.sh \
-    mkdir -p /ragflow/logs && chmod g+rwx /ragflow/logs /ragflow/conf && \
-    chmod -R a+rX /ragflow/deps /ragflow/internal/rag/res /usr/share/infinity/resource && \
-    cd /etc/nginx && sh /configure-nginx.sh
-ENV HOME=/tmp
-USER 10001
-
-FROM production AS default
