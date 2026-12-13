@@ -61,6 +61,48 @@ Open [http://localhost:8080](http://localhost:8080). The smoke test checks that
 the web page and the Go API's dependency health endpoint respond through the
 same Service.
 
+## Restricted deployments
+
+Build the non-root image from the repository root. Use a registry accessible
+to your cluster and a distinct tag for each base image. The additional layer
+makes model and tokenizer resources readable by an arbitrary UID and moves
+Nginx to port 8080. The Service still exposes port 80.
+
+```sh
+repository=registry.example.com/team/ragflow
+docker build -f Dockerfile.restricted \
+  --build-arg BASE_IMAGE=infiniflow/ragflow:v1.1.0 \
+  -t "$repository:v1.1.0-restricted" .
+docker push "$repository:v1.1.0-restricted"
+helm upgrade --install ragflow ./helm -n ragflow \
+  --set restricted.enabled=true --set image.repository="$repository" \
+  --set image.tag=v1.1.0-restricted --wait --timeout 15m
+helm test ragflow -n ragflow --logs
+```
+
+For v1.0.0, replace both version tags and include `-f helm/values-v1.0.0.yaml`
+in the Helm install command. Use the credentials Secret described above.
+
+On OpenShift, leave `restricted.runAsUser` and `restricted.fsGroup` unset
+so the cluster can allocate them. Check the admitted SCC and UID for every
+Pod, including the completed test Pod:
+
+```sh
+oc -n ragflow get pods -l app.kubernetes.io/instance=ragflow \
+  -o custom-columns='POD:.metadata.name,SCC:.metadata.annotations.openshift\.io/scc,UID:.spec.securityContext.runAsUser'
+```
+
+Check for `restricted-v2` and verify that the storage driver supports the
+assigned volume group. On Kubernetes without UID allocation, specify a
+nonzero `restricted.runAsUser` and a writable `restricted.fsGroup` allowed by
+the cluster. The profile drops Linux capabilities, disables privilege
+escalation and uses the runtime default seccomp profile.
+
+The server recreates its configuration, temporary files and local logs on
+Pod replacement. The bundled databases, object store, cache and queue use
+PVCs. Use `resources`, `initResources`, `testResources` and each dependency's
+`resources` to set requests and limits for your project quota.
+
 ## Ingress
 
 The chart serves RAGFlow at the root of a hostname. Set an Ingress class if
