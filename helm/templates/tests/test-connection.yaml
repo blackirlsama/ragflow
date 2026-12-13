@@ -9,6 +9,7 @@ metadata:
     # Helm reads the completed Pod's logs after the hook finishes.
     "helm.sh/hook-delete-policy": before-hook-creation
 spec:
+  {{- include "ragflow.restrictedPod" . | nindent 2 }}
   automountServiceAccountToken: false
   enableServiceLinks: false
   restartPolicy: Never
@@ -18,6 +19,8 @@ spec:
   {{- end }}
   containers:
     - name: smoke-test
+      {{- include "ragflow.restrictedContainer" . | nindent 6 }}
+      resources: {{ .Values.testResources | toJson }}
       image: {{ include "ragflow.image" . | quote }}
       imagePullPolicy: {{ .Values.image.pullPolicy }}
       command: ["/bin/bash", "-ec"]

@@ -63,8 +63,10 @@ args:
     umask 077
     printf 'bind 0.0.0.0\nport 6379\ndir /var/lib/kvrocks\nrequirepass %s\n' "$REDIS_PASSWORD" > /tmp/kvrocks.conf
     exec kvrocks -c /tmp/kvrocks.conf --dir /var/lib/kvrocks
+{{- if not .Values.restricted.enabled }}
 securityContext:
   runAsUser: 0 # Matches the Compose entrypoint's data directory permissions.
+{{- end }}
 env:
   {{- include "ragflow.secretEnv" (dict "root" . "name" "REDIS_PASSWORD") | nindent 2 }}
 readinessProbe:

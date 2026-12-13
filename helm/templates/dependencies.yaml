@@ -42,12 +42,31 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if $.Values.restricted.enabled }}
+      {{- include "ragflow.restrictedPod" $ | nindent 6 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: runtime
+          emptyDir: {}
       {{- if eq $component "elasticsearch" }}
+      initContainers:
+        - name: prepare-config
+          image: {{ $settings.image | quote }}
+          {{- include "ragflow.restrictedContainer" $ | nindent 10 }}
+          command: ["sh", "-ec", "cp -R /usr/share/elasticsearch/config/. /runtime/"]
+          resources: {{ $.Values.initResources | toJson }}
+          volumeMounts:
+            - name: runtime
+              mountPath: /runtime
+      {{- end }}
+      {{- else if eq $component "elasticsearch" }}
       securityContext:
         fsGroup: 1000
       {{- end }}
       containers:
         - name: {{ $component }}
+          {{- include "ragflow.restrictedContainer" $ | nindent 10 }}
           image: {{ $settings.image | quote }}
           ports:
             - name: client
@@ -60,6 +79,20 @@ spec:
           volumeMounts:
             - name: data
               mountPath: {{ $dependency.data }}
+            {{- if $.Values.restricted.enabled }}
+            - name: tmp
+              mountPath: /tmp
+            {{- if eq $component "mysql" }}
+            - name: runtime
+              mountPath: /var/run/mysqld
+            {{- else if eq $component "elasticsearch" }}
+            - name: runtime
+              mountPath: /usr/share/elasticsearch/config
+            {{- else if eq $component "clickhouse" }}
+            - name: runtime
+              mountPath: /var/log/clickhouse-server
+            {{- end }}
+            {{- end }}
   volumeClaimTemplates:
     - metadata:
         name: data

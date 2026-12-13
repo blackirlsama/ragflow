@@ -5,6 +5,12 @@ image:
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
+restricted:
+  enabled: false
+  # OpenShift assigns the UID and volume group at admission.
+  podSecurityContext: {}
+initResources: {}
+testResources: {}
 resources: {}
 # Only set image entrypoint arguments when required by the selected release.
 args: []
